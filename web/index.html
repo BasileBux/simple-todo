@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>TODO</title>
+    <meta name="theme-color" content="#0a0a0c" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta
+      name="apple-mobile-web-app-status-bar-style"
+      content="black-translucent"
+    />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icon-192.png" />
+    <link rel="apple-touch-icon" href="/icon-180.png" />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header>
+        <h1>Todo</h1>
+        <span id="status" role="img" aria-label="connection status"></span>
+      </header>
+      <main>
+        <ul id="list"></ul>
+        <p id="empty" hidden>Nothing here yet — add your first task below.</p>
+      </main>
+      <footer>
+        <button id="add" type="button">+ Add task</button>
+      </footer>
+    </div>
+    <div id="toast" role="status" hidden></div>
+    <script src="/app.js"></script>
+  </body>
+</html>
