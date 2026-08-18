@@ -1,5 +1,8 @@
 # todo
 
+> [!WARNING]
+> This is a 100% vibe coded app which is pretty dumb and should not be used on any server exposed to the public internet. It doesn't have any kind of auth and it gives access to the local filesystem.
+
 A tiny mobile web editor/viewer for **one markdown todo file**.
 
 The markdown file (`~/todo.md` by default) is the single source of truth.
