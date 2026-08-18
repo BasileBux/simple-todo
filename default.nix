@@ -3,7 +3,7 @@
   buildGoModule,
 }:
 buildGoModule {
-  pname = "todo";
+  pname = "simple-todo";
   version = "0.1.0";
 
   src = lib.cleanSourceWith {
@@ -25,7 +25,7 @@ buildGoModule {
 
   meta = with lib; {
     description = "A tiny mobile web editor/viewer for one markdown todo file";
-    homepage = "https://github.com/BasileBux/todo";
+    homepage = "https://github.com/BasileBux/simple-todo";
     license = licenses.mit;
     mainProgram = "todo";
     platforms = platforms.linux;
