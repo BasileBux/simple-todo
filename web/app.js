@@ -17,11 +17,20 @@ function createRow(t) {
   li.className = "task" + (t.done ? " done" : "");
   li.dataset.id = t.id;
 
+  // Resolve the task from the current state at event time: the object
+  // captured at creation goes stale as soon as the server pushes a new
+  // snapshot (e.g. after a toggle), which would otherwise make toggling
+  // one-directional and edits/deletes send outdated oldText.
+  const current = () => tasks.find((x) => x.id === t.id);
+
   const del = document.createElement("button");
   del.className = "delete";
   del.textContent = "Delete";
   del.setAttribute("aria-label", "Delete task");
-  del.addEventListener("click", () => deleteTask(t));
+  del.addEventListener("click", () => {
+    const c = current();
+    if (c) deleteTask(c);
+  });
 
   const row = document.createElement("div");
   row.className = "row";
@@ -29,7 +38,10 @@ function createRow(t) {
   const check = document.createElement("button");
   check.className = "check";
   check.innerHTML = "&#10003;";
-  check.addEventListener("click", () => toggleTask(t));
+  check.addEventListener("click", () => {
+    const c = current();
+    if (c) toggleTask(c);
+  });
 
   const text = document.createElement("span");
   text.className = "text";
@@ -39,7 +51,8 @@ function createRow(t) {
       closeRows();
       return;
     }
-    startEdit(li, t);
+    const c = current();
+    if (c) startEdit(li, c);
   });
 
   row.append(check, text);

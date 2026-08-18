@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE = "todo-v1";
+const CACHE = "todo-v3";
 const SHELL = [
   "/",
   "/style.css",
