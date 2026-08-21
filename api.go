@@ -184,7 +184,7 @@ func (a *app) handleReorder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Order []string `json:"order"`
+		Order []reorderItem `json:"order"`
 	}
 	if err := readJSON(r, &req); err != nil {
 		writeErr(w, http.StatusBadRequest, "invalid request: "+err.Error())

@@ -108,8 +108,28 @@ main {
 }
 
 .task.dragging {
-  opacity: 0.6;
+  opacity: 0.9;
   z-index: 10;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 45%);
+  transform: scale(1.015);
+}
+
+/* While a row is being dragged: stop pull-to-refresh / rubber-band
+   interference for the duration of the gesture. */
+body.dragging-task {
+  overscroll-behavior: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+@media (hover: hover) {
+  .task .row {
+    cursor: grab;
+  }
+
+  .task.dragging .row {
+    cursor: grabbing;
+  }
 }
 
 .delete {
@@ -204,6 +224,11 @@ main {
   color: var(--text);
   font: inherit;
   caret-color: var(--accent);
+  resize: none;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  display: block;
 }
 
 .task.editing .text {
@@ -244,6 +269,11 @@ footer {
   color: var(--text);
   font-size: 16px;
   caret-color: var(--accent);
+  resize: none;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  display: block;
 }
 
 #empty {

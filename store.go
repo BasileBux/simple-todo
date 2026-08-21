@@ -206,33 +206,35 @@ func (s *store) deleteTask(id int, oldText string) error {
 	return nil
 }
 
-// reorder rewrites the task lines so their texts follow the given order.
-// The set of texts must match the current task texts exactly (as a multiset).
-// Non-task lines never move; only the texts at the existing task-line
-// positions change.
-func (s *store) reorder(order []string) error {
+// reorder permutes the task lines so they follow the given order. Each
+// entry identifies a task by its current id (position) plus its expected
+// text, which acts as a conflict guard against stale clients. Whole lines
+// are moved, so text and done-marker always travel together; non-task
+// lines never move.
+type reorderItem struct {
+	ID   int    `json:"id"`
+	Text string `json:"text"`
+}
+
+func (s *store) reorder(order []reorderItem) error {
 	if len(order) != len(s.tasks) {
 		return errConflict
 	}
-	cur := make(map[string]int, len(s.tasks))
-	for _, li := range s.tasks {
-		cur[s.lines[li].text]++
-	}
-	next := make(map[string]int, len(order))
-	for _, t := range order {
-		next[t]++
-	}
-	if len(cur) != len(next) {
-		return errConflict
-	}
-	for t, n := range next {
-		if cur[t] != n {
+	seen := make([]bool, len(s.tasks))
+	moved := make([]fileLine, len(s.tasks))
+	for i, it := range order {
+		if it.ID < 0 || it.ID >= len(s.tasks) || seen[it.ID] {
 			return errConflict
 		}
+		seen[it.ID] = true
+		li := s.tasks[it.ID]
+		if s.lines[li].text != it.Text {
+			return errConflict
+		}
+		moved[i] = s.lines[li]
 	}
 	for i, li := range s.tasks {
-		s.lines[li].text = order[i]
-		s.lines[li].raw = s.lines[li].bullet + " " + s.lines[li].marker + " " + order[i]
+		s.lines[li] = moved[i]
 	}
 	return nil
 }

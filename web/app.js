@@ -132,10 +132,17 @@ function startEdit(li, t) {
   if (li.classList.contains("editing")) return;
   activeRow = li;
   li.classList.add("editing");
-  const input = document.createElement("input");
+  const input = document.createElement("textarea");
   input.className = "edit-input";
+  input.rows = 1;
   input.value = t.text;
   li.querySelector(".text").after(input);
+  const autosize = () => {
+    input.style.height = "auto";
+    input.style.height = `${input.scrollHeight}px`;
+  };
+  autosize();
+  input.addEventListener("input", autosize);
   input.focus();
   input.setSelectionRange(input.value.length, input.value.length);
 
@@ -192,10 +199,16 @@ addBtn.addEventListener("click", startAdd);
 
 function startAdd() {
   addBtn.hidden = true;
-  const input = document.createElement("input");
+  const input = document.createElement("textarea");
   input.className = "add-input";
+  input.rows = 1;
   input.placeholder = "Add a task…";
   addBtn.after(input);
+  const autosize = () => {
+    input.style.height = "auto";
+    input.style.height = `${input.scrollHeight}px`;
+  };
+  input.addEventListener("input", autosize);
   input.focus();
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
@@ -284,8 +297,27 @@ function showToast(msg, onUndo) {
 
 /* ---------------- gestures: swipe to delete, long-press to drag ---------------- */
 
+function suppressNextClick() {
+  document.addEventListener(
+    "click",
+    (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+    },
+    { capture: true, once: true },
+  );
+}
+
 function attachGesture(li, row) {
   let g = null;
+
+  // touch-action is locked in at touchstart and cannot be changed
+  // mid-gesture, so this non-passive listener is what actually lets us
+  // take over: once a drag is armed it blocks native scrolling for the
+  // rest of the touch.
+  const blockScroll = (e) => {
+    if (g && g.mode === "drag") e.preventDefault();
+  };
 
   row.addEventListener("pointerdown", (e) => {
     if (e.target.closest("button, input, a")) return;
@@ -294,15 +326,26 @@ function attachGesture(li, row) {
       id: e.pointerId,
       x0: e.clientX,
       y0: e.clientY,
-      mode: "none", // 'none' | 'swipe' | 'drag'
+      mode: "none", // 'none' | 'swipe' | 'scroll' | 'drag'
       lastDx: 0,
     };
+    // Route every event for this pointer to the row, even if the finger
+    // wanders off it mid-gesture.
+    try {
+      row.setPointerCapture(e.pointerId);
+    } catch {
+      /* older browsers */
+    }
+    row.addEventListener("touchmove", blockScroll, { passive: false });
     g.longPress = setTimeout(() => {
       if (g && g.mode === "none") {
         g.mode = "drag";
-        startDrag(li, row);
+        // feedback: haptic tick (where supported) + lifted look
+        if (navigator.vibrate) navigator.vibrate(10);
+        li.classList.add("dragging");
+        startDrag(li, row, g.y0);
       }
-    }, 400);
+    }, 250);
   });
 
   window.addEventListener("pointermove", (e) => {
@@ -310,12 +353,16 @@ function attachGesture(li, row) {
     const dx = e.clientX - g.x0;
     const dy = e.clientY - g.y0;
     if (g.mode === "none") {
-      if (Math.abs(dx) > 6 || Math.abs(dy) > 6) clearTimeout(g.longPress);
-      if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) {
-        g.mode = "swipe";
-      } else if (Math.abs(dy) > 8) {
-        // vertical intent: let the page scroll, this is not a gesture
-        g.mode = "none";
+      // Jitter tolerance: small drift while holding must not cancel the
+      // long-press, so only real movement (>10px) classifies the intent.
+      if (Math.hypot(dx, dy) > 10) {
+        clearTimeout(g.longPress);
+        if (Math.abs(dx) > Math.abs(dy)) {
+          g.mode = "swipe";
+        } else {
+          // vertical intent: let the page scroll, this is not a gesture
+          g.mode = "scroll";
+        }
       }
     }
     if (g.mode === "swipe") {
@@ -330,7 +377,9 @@ function attachGesture(li, row) {
   const end = (e) => {
     if (!g || e.pointerId !== g.id) return;
     clearTimeout(g.longPress);
+    row.removeEventListener("touchmove", blockScroll);
     const wasSwipe = g.mode === "swipe";
+    const wasDrag = g.mode === "drag";
     const dx = g.lastDx;
     g = null;
     if (wasSwipe) {
@@ -342,18 +391,23 @@ function attachGesture(li, row) {
         li.classList.remove("open");
         row.style.transform = "";
       }
+    } else if (wasDrag) {
+      // The browser still fires a click after the long-press/drag; swallow
+      // it so dropping a row doesn't open the editor or toggle anything.
+      suppressNextClick();
     }
   };
   window.addEventListener("pointerup", end);
   window.addEventListener("pointercancel", end);
 }
 
-function startDrag(li, row) {
-  li.classList.add("dragging");
+function startDrag(li, row, y0) {
   row.style.touchAction = "none";
-  const move = (e) => {
-    e.preventDefault();
-    const y = e.clientY;
+  document.body.classList.add("dragging-task");
+  const nextRef = li.nextElementSibling; // original position, for cancel
+
+  // Drop-target placement shared by finger moves and edge auto-scroll.
+  const place = (y) => {
     let before = null;
     for (const t of list.querySelectorAll(".task:not(.dragging)")) {
       const r = t.getBoundingClientRect();
@@ -365,37 +419,73 @@ function startDrag(li, row) {
     if (before) list.insertBefore(li, before);
     else list.appendChild(li);
   };
-  const up = () => {
+
+  // Auto-scroll (and keep placing) when the finger nears a viewport edge,
+  // so long lists can be dragged end to end.
+  let lastY = y0;
+  const edge = 56;
+  const tick = () => {
+    const vh = window.innerHeight;
+    if (lastY < edge) {
+      window.scrollBy(0, -Math.ceil((14 * (edge - lastY)) / edge));
+      place(lastY);
+    } else if (lastY > vh - edge) {
+      window.scrollBy(0, Math.ceil((14 * (lastY - (vh - edge))) / edge));
+      place(lastY);
+    }
+    raf = requestAnimationFrame(tick);
+  };
+  let raf = requestAnimationFrame(tick);
+
+  const move = (e) => {
+    e.preventDefault();
+    lastY = e.clientY;
+    place(lastY);
+  };
+  const cleanup = () => {
+    cancelAnimationFrame(raf);
+    document.body.classList.remove("dragging-task");
     li.classList.remove("dragging");
     row.style.touchAction = "";
     window.removeEventListener("pointermove", move);
     window.removeEventListener("pointerup", up);
-    window.removeEventListener("pointercancel", up);
+    window.removeEventListener("pointercancel", cancel);
+  };
+  const up = () => {
+    cleanup();
     commitReorder();
+  };
+  const cancel = () => {
+    cleanup();
+    // The browser took the gesture away mid-drag (e.g. an incoming system
+    // gesture): put the row back where it came from and resync.
+    if (nextRef && nextRef.parentNode === list) list.insertBefore(li, nextRef);
+    else list.appendChild(li);
+    resync();
   };
   window.addEventListener("pointermove", move);
   window.addEventListener("pointerup", up);
-  window.addEventListener("pointercancel", up);
+  window.addEventListener("pointercancel", cancel);
 }
 
 function commitReorder() {
-  const order = [...list.querySelectorAll(".task[data-id]")]
-    .map((li) => tasks.find((x) => x.id === Number(li.dataset.id)))
-    .filter(Boolean)
-    .map((t) => t.text);
-  if (order.length !== tasks.length) {
+  // Identify tasks by id, not text: texts may be duplicated, and matching
+  // by text could map the moved row onto the wrong task object.
+  const order = [...list.querySelectorAll(".task[data-id]")].map((li) => {
+    const id = Number(li.dataset.id);
+    const t = tasks.find((x) => x.id === id);
+    return t ? { id, text: t.text } : null;
+  });
+  if (order.some((x) => !x) || order.length !== tasks.length) {
     resync();
     return;
   }
-  if (order.every((txt, i) => txt === tasks[i].text)) return;
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  const next = order.map((it) => byId.get(it.id));
+  if (next.every((t, i) => t === tasks[i])) return;
 
-  // optimistic reorder (texts are unique enough for a personal todo list)
-  const remaining = [...tasks];
-  tasks = order.map((txt) => {
-    const idx = remaining.findIndex((x) => x.text === txt);
-    if (idx >= 0) return remaining.splice(idx, 1)[0];
-    return { id: -1, text: txt, done: false };
-  });
+  // optimistic reorder
+  tasks = next;
   render();
   fetch("/api/tasks/reorder", {
     method: "POST",

@@ -82,7 +82,7 @@ GET    /api/tasks            list tasks
 POST   /api/tasks            add task            {text, index?}
 PATCH  /api/tasks/{id}       edit/toggle task    {oldText, text?, done?}
 DELETE /api/tasks/{id}       delete task         {oldText}
-POST   /api/tasks/reorder    reorder tasks       {order: [texts...]}
+POST   /api/tasks/reorder    reorder tasks       {order: [{id, text}...]}
 GET    /api/events           SSE stream
 ```
 
